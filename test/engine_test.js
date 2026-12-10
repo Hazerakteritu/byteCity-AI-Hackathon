@@ -167,6 +167,39 @@ const transfer = (acct, cust, amount, extra = {}) => ({
     check('internal credited receiver', r.body.decision === 'APPROVE' && r.body.balance_after === 0, r);
   }
 
+  // ---------------- INTERNAL hold + LEGIT verdict; hold capacity per hour ----------------
+  {
+    const N = night([{ id: 'H', priority: 1, enabled: true, text: 'If the amount is 1000 Taka or more, hold it for the analysts as mule activity and keep checking the rest.' }], { cap: 1 });
+    await N.start();
+    const internal = { rail: 'INTERNAL', counterparty: { account_id: 'A-2', bank: 'BCB', name: 'x', first_seen: null } };
+    const h = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 2000, internal), 5, 2)); // 22:35
+    check('internal hold', h.body.decision === 'HOLD' && h.body.balance_after === 98000, h);
+    const sameHour = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 2000), 10, 3)); // 22:40, cap used
+    check('same hour capacity', sameHour.body.reason_codes[0] === 'HOLD_CAPACITY_EXCEEDED', sameHour);
+    const nextHour = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 2000), 35, 4)); // 23:05
+    check('new hour new capacity', nextHour.body.decision === 'HOLD', nextHour);
+    const before = await send(N.ev('MFS_CASHOUT', { customer: CUST('C-2'), account_id: 'A-2', amount: 6000, agent_id: 'AG', geo: 'D' }, 36, 5));
+    check('receiver not credited while held', before.body.reason_codes[0] === 'INSUFFICIENT_FUNDS', before);
+    await send(N.ev('ANALYST_VERDICT', { ref_seq: 2, verdict: 'LEGIT' }, 37, 6));
+    const after = await send(N.ev('MFS_CASHOUT', { customer: CUST('C-2'), account_id: 'A-2', amount: 6000, agent_id: 'AG', geo: 'D' }, 38, 7));
+    check('LEGIT credits receiver', after.body.decision === 'APPROVE' && after.body.reason_codes[0] === 'HOLD_CAPACITY_EXCEEDED' && after.body.balance_after === 1000, after);
+    await send(N.ev('ANALYST_VERDICT', { ref_seq: 2, verdict: 'FRAUD' }, 39, 8)); // already resolved: no money effect
+    const chk = await send(N.ev('BILL_PAY', { customer: CUST('C-1'), account_id: 'A-1', amount: 1, biller_category: 'GAS' }, 40, 9));
+    check('resolved hold not released again', chk.body.balance_after === 98000 - 2000 - 2000 - 1, chk);
+  }
+
+  // ---------------- many consecutive lost seqs stay under 8 s ----------------
+  {
+    const N = night([], { gap: 1500 });
+    await N.start();
+    const t0 = Date.now();
+    const r = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 10), 20, 8)); // seqs 2..7 never arrive
+    const ms = Date.now() - t0;
+    check('6 lost seqs answered < 7s', r.status === 200 && ms < 7000 && r.body.balance_after === 99990, { ms, r });
+    const late = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 10), 10, 4));
+    check('lost seq later stale', late.body.error === 'STALE_SEQ', late);
+  }
+
   console.log(failed ? `${failed}/${n} engine checks failed` : `all ${n} engine checks passed`);
   process.exit(failed ? 1 : 0);
 })();
