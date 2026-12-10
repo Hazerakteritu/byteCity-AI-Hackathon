@@ -5,7 +5,6 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "demo": "node test/demo.js",
     "test": "node test/compiler_test.js && node test/compiler_snapshot.js && node test/replay.js && node test/engine_test.js"
   },
   "engines": { "node": ">=18" },

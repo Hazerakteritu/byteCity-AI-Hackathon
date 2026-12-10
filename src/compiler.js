@@ -191,6 +191,7 @@ function tokenize(s, lists) {
         vals.push(v);
         j = k + span;
       }
+      if (vals.length === 0) { out[out.length - 1] = 'is'; continue; } // "is one of the elderly customers"
       lists.push(vals);
       out.push('list#' + (lists.length - 1));
       i = j - 1;
@@ -651,6 +652,9 @@ function makeClauseParser(strs, lists) {
       }
       op = 'eq';
       value = !/\b(?:outside|away from|not from|not in|other than)\b.*\bhome\b/.test(c);
+      if (W === undefined && /\b(?:has|have|had) (?:already )?(?:paid|sent money to|transferred to) (?:this|the|that) payee before\b|\b(?:known|existing|familiar) payee\b|\bpayee (?:is|was) not new\b/.test(c)) {
+        return { fact: 'counterparty.is_new', op: 'eq', value: false };
+      }
     }
     const valueIsString = typeof value === 'string' || (Array.isArray(value) && value.some((x) => typeof x === 'string'));
     let fact = identifyFact(rest, { W, inc, flags, valueIsString });

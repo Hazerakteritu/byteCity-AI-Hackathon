@@ -5,3 +5,6 @@ node_modules/
 # contest material (not redistributed during the live round)
 *.pdf
 Night_Watch_Night_*.json
+
+# local helpers, not part of the submission
+test/demo.js
