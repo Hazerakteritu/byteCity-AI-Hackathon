@@ -51,9 +51,11 @@ class Session {
     this.pending = new Map(); // seq -> { ev, key, waiters }
     this.nextSeq = 1;
     this.timer = null;
+    this.lastSeen = Date.now();
   }
 
   submit(ev) {
+    this.lastSeen = Date.now();
     const key = payloadKey(ev);
     const seq = ev.seq;
     const done = this.store.get(seq);
@@ -228,6 +230,14 @@ class Session {
     };
   }
 }
+
+// Drop nights that have been idle for 3 hours (keeps memory flat over the
+// 48-hour evaluation window). Idle nights are long finished.
+const IDLE_MS = 3 * 60 * 60 * 1000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, s] of sessions) if (now - s.lastSeen > IDLE_MS && s.pending.size === 0) sessions.delete(id);
+}, 10 * 60 * 1000).unref();
 
 async function handleDecide(raw) {
   let ev;

@@ -94,6 +94,12 @@ function rewrite(c) {
   R(/\(?\s*(?:an?\s+)?mfs cash-?outs? (?:or|and) (?:an?\s+)?transfers?\s*\)?/g, ' trcash ');
   R(/\(?\s*(?:an?\s+)?transfers? (?:or|and) (?:an?\s+)?log ?-?ins?\s*\)?/g, ' trlogin ');
   R(/\(?\s*(?:an?\s+)?log ?-?ins? (?:or|and) (?:an?\s+)?transfers?\s*\)?/g, ' trlogin ');
+  R(/\blogged in or (?:made |sent )?(?:a )?transfers?\b|\b(?:made |sent )?(?:a )?transfers? or logged in\b/g, ' trlogin ');
+  R(/\(?\s*(?:an?\s+)?transfers? (?:or|and) (?:an?\s+)?cash-?outs?\s*\)?/g, ' trcash ');
+  R(/\(?\s*(?:an?\s+)?cash-?outs? (?:or|and) (?:an?\s+)?transfers?\s*\)?/g, ' trcash ');
+  R(/\b(?:transferred|sent money) or cashed out\b|\bcashed out or (?:transferred|sent money)\b/g, ' trcash ');
+  // whatever is left inside parentheses is descriptive: keep the words, drop separators
+  R(/\(([^()]*)\)/g, (m, inner) => ' ' + inner.replace(/[,;:]/g, ' ').replace(/\b(?:or|and)\b/g, ' ') + ' ');
   // empty lists / empty groups
   R(/\b(?:all|each) of an empty list of conditions(?: (?:are|is) (?:met|true)| hold)?(?:,? which is always true)?/g, ' truecond ');
   R(/\b(?:any|at least one)(?: one)? of an empty list of conditions(?: (?:is|are) (?:met|true)| holds?)?(?:,? which is never true)?/g, ' falsecond ');
@@ -175,7 +181,11 @@ function tokenize(s, lists) {
         // value may be "the number 5" / "the string qq1qq"
         let v = raw[k];
         let span = 1;
-        if (v === 'the' && (raw[k + 1] === 'number' || raw[k + 1] === 'string')) { v = raw[k + 1] + ':' + raw[k + 2]; span = 3; }
+        if (v === 'the' && (raw[k + 1] === 'number' || raw[k + 1] === 'string')) {
+          v = raw[k + 1] + ':' + raw[k + 2];
+          span = 3;
+          if (!/^number:-?\d+$|^string:(?:qq\d+qq|-?\d+)$/.test(v)) break;
+        }
         if (!v || (!isValueToken(v) && !/^(number|string):/.test(v))) break;
         if (v === 'the' || v === 'number' || v === 'string') break;
         vals.push(v);
