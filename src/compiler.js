@@ -263,9 +263,16 @@ function parseStructure(tokens, clauseFn) {
     }
     // a plain clause: run of tokens until a separator or group word
     const start = i;
-    while (i < tokens.length && !SEP.has(tokens[i]) && !(GROUP.has(tokens[i]) && i > start)) i++;
+    for (;;) {
+      while (i < tokens.length && !SEP.has(tokens[i]) && !(GROUP.has(tokens[i]) && i > start)) i++;
+      // "the latest memo, from before this one, contains ..." : a comma inside one
+      // predicate. Join while the piece so far is not a complete predicate.
+      if (tokens[i] === ',' && i + 1 < tokens.length && !SEP.has(tokens[i + 1]) && !GROUP.has(tokens[i + 1])
+        && clauseFn.incomplete && clauseFn.incomplete(tokens.slice(start, i))) { i++; continue; }
+      break;
+    }
     if (i === start) { i++; return null; }
-    return clauseFn(tokens.slice(start, i));
+    return clauseFn(tokens.slice(start, i).filter((t) => t !== ','));
   }
 
   function parseSeq() {
@@ -548,7 +555,7 @@ function identifyFact(c, ctx) {
   if (has(c, /\bverdict\b/)) return 'event.verdict';
   if (has(c, /\bsucce(?:ss|eded|ssful)\b|\bworked\b/)) return 'event.success';
   if (has(c, /\bcustomer(?:'s)? (?:id|identifier)\b/)) return 'event.customer.id';
-  if (has(c, /\baccount (?:id|number)\b|\bown account\b|\bsource account\b|\bfrom account\b/)) return 'event.account_id';
+  if (has(c, /\baccount (?:id|number)\b|\bown account\b|\bsource account\b|\bfrom account\b|\baccount (?:the money|it|the payment|this) (?:comes|is paid|is sent|goes out) from\b|\b(?:paying|sending|debited) account\b/)) return 'event.account_id';
   if (has(c, /\bevent type\b|\btype of (?:the )?event\b|\bkind of event\b/)) return 'event.type';
   if (has(c, /\bgeo\b|\bcity\b|\bdistrict\b|\blocation\b|\bplace\b|\bwhere\b|\bmade (?:in|from)\b|\bfrom\b/)) return 'event.geo';
   return UNDEFINED_FACT(c.trim());
@@ -588,9 +595,12 @@ function implicitEnum(c) {
   return null;
 }
 
+const BOOL_FACTS = new Set(['counterparty.is_new', 'counterparty.confirmed_fraud', 'txn.geo_is_home', 'event.success']);
+const OP_TOKEN_RE = /\b(?:atleast|atmost|morethan|lessthan|ormore|orless|eqop|neqop|ismissingop|truecond|falsecond)\b|list#\d+|\b(?:is|was|are)\s+(?:true|false|null|qq\d+qq|-?\d+)\b|qq\d+qq/;
+
 function makeClauseParser(strs, lists) {
   const parseValue = makeValueParser(strs);
-  return function parseClause(tokens) {
+  const parseClause = function parseClause(tokens) {
     if (tokens.length === 1 && tokens[0] === 'truecond') return { all: [] };
     if (tokens.length === 1 && tokens[0] === 'falsecond') return { any: [] };
     let c = ' ' + tokens.join(' ') + ' ';
@@ -652,6 +662,18 @@ function makeClauseParser(strs, lists) {
     if (isWord || fact === 'event.type') value = normalizeEnum(fact, value, isWord);
     return { fact, op, value };
   };
+  // A piece without any operator whose fact is not a yes/no fact is only part
+  // of a predicate (its comparison follows after a comma).
+  parseClause.incomplete = (tokens) => {
+    const c = ' ' + tokens.join(' ') + ' ';
+    if (OP_TOKEN_RE.test(c)) return false;
+    if (implicitEnum(c)) return false;
+    if (/\b(?:it(?:'s| is)|this is|the event is)\s+an?\b/.test(c)) return false;
+    const r = parseClause(tokens);
+    if (!r || !r.fact) return false;
+    return !BOOL_FACTS.has(r.fact);
+  };
+  return parseClause;
 }
 
 // --------------------------------------------------------------------------
