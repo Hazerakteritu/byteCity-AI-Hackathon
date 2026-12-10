@@ -378,6 +378,14 @@ function extractOp(c, lists, parseValue) {
     const pv = parseValue(valTok(m[1]));
     return { op: m[3] === 'ormore' ? 'gte' : 'lte', value: pv.v, rest: c.replace(m[0], ' ' + m[2] + ' ') };
   }
+  // "<n> percent of the average ... or more": boundary word far from its number
+  if ((m = c.match(/\b(ormore|orless)\b/))) {
+    const nums = c.match(/(?:^|\s)(-?\d+)(?=\s|$)/g) || [];
+    if (nums.length === 1) {
+      const pv = parseValue(nums[0].trim());
+      return { op: m[1] === 'ormore' ? 'gte' : 'lte', value: pv.v, rest: c.replace(nums[0], ' ').replace(m[0], ' ') };
+    }
+  }
   // "is <value>" / "was <value>" / "are <value>"
   const re3 = /\b(?:is|was|are|be|has been|had been)\s+(the number -?\d+|the string qq\d+qq|the string -?\d+|qq\d+qq|-?\d+|true|false|null)(?=\s|$)/;
   if ((m = c.match(re3))) {
