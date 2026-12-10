@@ -29,6 +29,7 @@ async function night(i) {
 (async () => {
   const t0 = Date.now();
   const all = (await Promise.all(Array.from({ length: 20 }, (_, i) => night(i)))).flat();
+  for (const r of all) if (r.status !== 200 || !r.body.decision) console.log("ODD", r.status, JSON.stringify(r.body));
   const max = Math.max(...all.map((r) => r.ms));
   const dec = {};
   for (const r of all) { const k = r.body.decision + ':' + (r.body.reason_codes || []).join('+'); dec[k] = (dec[k] || 0) + 1; }
