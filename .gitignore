@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+
+# contest material (not redistributed during the live round)
+*.pdf
+Night_Watch_Night_*.json
