@@ -77,6 +77,8 @@ const transfer = (acct, cust, amount, extra = {}) => ({
     check('unknown internal payee', r.body.error === 'UNKNOWN_ACCOUNT', r);
     r = await send({ ...N.ev('LOGIN', { customer: CUST('C-1'), device_id: 'D', geo: 'G', success: true }, 5, 2), ts: '2026-12-10 23:00' });
     check('bad ts', r.body.error === 'INVALID_FIELD', r);
+    r = await send({ ...N.ev('LOGIN', { customer: CUST('C-1'), device_id: 'D', geo: 'G', success: true }, 5, 2), received_at: ts(4) });
+    check('received_at before ts', r.body.error === 'INVALID_FIELD', r);
     // the valid seq 2 still gets its turn after all those invalid tries
     r = await send(N.ev('TRANSFER', transfer('A-1', 'C-1', 10), 5, 2));
     check('valid after invalid', r.status === 200 && r.body.decision === 'APPROVE' && r.body.balance_after === 99990, r);

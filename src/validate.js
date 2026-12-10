@@ -120,6 +120,8 @@ function validate(ev, getSession) {
     if (typeof ev.session_id !== 'string') throw INVALID();
     int(ev, 'seq', 1);
     ts(ev, 'ts'); ts(ev, 'received_at');
+    // received_at is "never earlier than ts" (§7.2): earlier is an impossible value
+    if (Date.parse(ev.received_at) < Date.parse(ev.ts)) throw INVALID();
     // 4. type-specific fields
     TYPE_CHECKS[ev.type](ev);
   } catch (e) {
